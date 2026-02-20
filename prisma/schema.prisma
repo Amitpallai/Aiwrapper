@@ -1,0 +1,205 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  USER
+  ADMIN
+}
+
+enum PurchaseType {
+  ONE_TIME
+  SUBSCRIPTION
+}
+
+model User {
+  id              String          @id @default(cuid())
+  name            String?
+  email           String          @unique
+  emailVerified   DateTime?
+  image           String?
+  role            Role            @default(USER)
+  hashedApiKey    String?
+  deletedAt       DateTime?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+  accounts        Account[]
+  sessions        Session[]
+  settings        Settings?
+  chats           Chat[]
+  purchases       Purchase[]
+  subscriptions   Subscription[]
+  userModels      UserModel[]
+  usages          Usage[]
+  transactions    Transaction[]
+
+  @@index([role])
+  @@index([deletedAt])
+}
+
+model Account {
+  id                 String  @id @default(cuid())
+  userId             String
+  type               String
+  provider           String
+  providerAccountId  String
+  refresh_token      String? @db.Text
+  access_token       String? @db.Text
+  expires_at         Int?
+  token_type         String?
+  scope              String?
+  id_token           String? @db.Text
+  session_state      String?
+  user               User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@index([userId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Model {
+  id               String      @id @default(cuid())
+  name             String
+  provider         String
+  isGlobal         Boolean     @default(false)
+  isApproved       Boolean     @default(false)
+  isEnabled        Boolean     @default(true)
+  pricingCents     Int         @default(0)
+  defaultTemp      Float       @default(0.7)
+  defaultMaxTokens Int         @default(2048)
+  defaultTopP      Float       @default(1)
+  systemPrompt     String?
+  createdById      String?
+  deletedAt        DateTime?
+  createdAt        DateTime    @default(now())
+  updatedAt        DateTime    @updatedAt
+  createdBy        User?       @relation(fields: [createdById], references: [id])
+  userModels       UserModel[]
+
+  @@index([isGlobal, isApproved, isEnabled])
+}
+
+model UserModel {
+  id         String   @id @default(cuid())
+  userId     String
+  modelId    String
+  apiKeyEnc  String?
+  temperature Float   @default(0.7)
+  maxTokens  Int      @default(2048)
+  topP       Float    @default(1)
+  isDefault  Boolean  @default(false)
+  isEnabled  Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  model      Model    @relation(fields: [modelId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, modelId])
+  @@index([userId, isDefault])
+}
+
+model Purchase {
+  id               String       @id @default(cuid())
+  userId           String
+  modelId          String
+  type             PurchaseType
+  stripePaymentId  String?
+  amountCents      Int
+  createdAt        DateTime     @default(now())
+  user             User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  model            Model        @relation(fields: [modelId], references: [id])
+
+  @@index([userId, createdAt])
+}
+
+model Subscription {
+  id                   String   @id @default(cuid())
+  userId               String
+  stripeSubscriptionId String   @unique
+  status               String
+  currentPeriodEnd     DateTime
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+  user                 User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, status])
+}
+
+model Chat {
+  id         String    @id @default(cuid())
+  userId     String
+  title      String
+  folder     String?
+  deletedAt  DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages   Message[]
+
+  @@index([userId, updatedAt])
+  @@index([deletedAt])
+}
+
+model Message {
+  id         String   @id @default(cuid())
+  chatId      String
+  role        String
+  content     String   @db.Text
+  tokenCount  Int      @default(0)
+  createdAt   DateTime @default(now())
+  chat        Chat     @relation(fields: [chatId], references: [id], onDelete: Cascade)
+
+  @@index([chatId, createdAt])
+}
+
+model Usage {
+  id           String   @id @default(cuid())
+  userId        String
+  modelId       String?
+  tokenInput    Int
+  tokenOutput   Int
+  requestCount  Int      @default(1)
+  createdAt     DateTime @default(now())
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
+
+model Settings {
+  id              String   @id @default(cuid())
+  userId           String   @unique
+  theme            String   @default("system")
+  avatarPublicId   String?
+  avatarUrl        String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Transaction {
+  id              String   @id @default(cuid())
+  userId           String
+  stripeInvoiceId  String?
+  stripeChargeId   String?
+  amountCents      Int
+  currency         String   @default("usd")
+  status           String
+  createdAt        DateTime @default(now())
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
